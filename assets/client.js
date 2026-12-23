@@ -1,0 +1,197 @@
+'use strict';
+const one = selector => document.querySelector(selector);
+const menu = one('#navigation');
+const burger = one('.burger');
+const dialog = one('#modal');
+const modalBody = one('.modal-body');
+const km = one('#km');
+const prices = {base:5000, perKm:100};
+const rates = {platform:prices.base,crane:prices.base};
+const fmt = n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2}).replace(/^(\d)(\d{3})(?=,|$)/,'$1 $2');
+const price=n=>n.toLocaleString('ru-RU',{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2}).replace(/^(\d)(\d{3})(?=,|$)/,'$1 $2')+' ₽';
+function setMenu(open) {
+  burger.setAttribute('aria-expanded', String(open));
+  burger.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+  burger.querySelector('use').setAttribute('href', open ? '#close' : '#menu');
+  menu.classList.toggle('open', open);
+}
+burger.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && menu.classList.contains('open')) {
+    setMenu(false);
+    burger.focus();
+  }
+});
+matchMedia('(max-width:1010px)').addEventListener('change', () => setMenu(false));
+
+function popup(html) {
+  dialog.classList.toggle('detail', html.startsWith('<img'));
+  modalBody.innerHTML = html;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  one('.close').focus({preventScroll:true});
+}
+dialog.addEventListener('click', e => {
+  if (e.target !== dialog) return;
+  const {left,right,top,bottom} = dialog.getBoundingClientRect();
+  if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) dialog.close();
+});
+const phone = '<svg class="ic" aria-hidden="true"><use href="#phone"/></svg>';
+const callButton = '<button class="btn lime wide" data-call>' + phone + 'Вызвать эвакуатор</button>';
+const questions = {
+  start: ['Колёса крутятся?', 'Выберите то, что уже знаете о машине.', [['Да, все колёса крутятся','access'], ['Есть заблокированные колёса','damage'], ['Не знаю','unclear']]],
+  access: ['Можно подъехать к машине?', 'Для классической погрузки нужен прямой подъезд и возможность повернуть руль.', [['Да, подъезд есть, руль работает','platform'],['Тесно или руль заблокирован','crane'],['Не уверен','unclear']]],
+  damage: ['Что с колёсами?', 'От этого зависит, нужны ли дополнительные приспособления или кран.', [['Заблокировано одно колесо','single'],['Несколько колёс или сломана подвеска','crane'],['Не могу определить','unclear']]],
+  single: ['Уточним способ погрузки', 'При одном заблокированном колесе иногда достаточно подкатной тележки. Скажите диспетчеру, какое колесо не вращается и есть ли повреждения подвески.', []],
+  unclear: ['Диспетчер поможет выбрать', 'Можно сказать так — «Машина стоит в Ступино, нужно отвезти её в сервис. Не знаю, крутятся ли колёса. Подскажите, какой эвакуатор нужен».', []]
+};
+function quiz(id) {
+  if (id in rates) return model(id,true);
+  const [title, text, options] = questions[id];
+  popup(`<h2 id="modal-title">${title}</h2><p>${text}</p>
+    ${options.map(([label,step]) => '<button class="option" data-step="'+step+'">'+label+'</button>').join('')}
+    ${callButton}${id === 'start' ? '' : '<button class="reset" data-help>Начать заново</button>'}`);
+}
+
+const equipment = {
+  platform:['Лебёдка','Классический эвакуатор','Трос лебёдки подтягивает машину на наклонную платформу. Затем водитель закрепляет автомобиль для перевозки.','Если у машины низкий клиренс или перед ней стоит другая машина, расскажите об этом при звонке.'],
+  crane:['Кран','Эвакуатор с краном','Если машину нельзя закатить на платформу, водитель может поднять её краном. Способ подъёма зависит от состояния автомобиля.','Нужно знать марку и модель, что случилось с колёсами, есть ли место для опор и что находится над машиной.']
+};
+const activate = (id) => {
+  const section=one('#'+id);
+  if (!section) return;
+  window.scrollTo({top:section.getBoundingClientRect().top + scrollY - 10,behavior:'auto'});
+};
+function model(id, fromQuiz=false){
+  const [,name,description,note]=equipment[id];
+  const photo=one('.model.'+id+' img');
+  popup('<img src="'+photo.src+'" alt="'+photo.alt+'"><h2 id="modal-title">'+name+'</h2>'+
+    '<p>'+description+'</p><p class="small">'+note+'</p><strong class="quote">от '+price(rates[id])+'</strong>'+
+    '<p class="small">Подача и '+price(prices.perKm)+' за каждый километр перевозки. На иллюстрации показан пример погрузки.</p>'+
+    '<button class="btn dark" data-select="'+id+'">Рассчитать цену</button>'+callButton+
+    (fromQuiz?'<button class="reset" data-help>Начать заново</button>':''));
+}
+const all=selector=>Array.from(document.querySelectorAll(selector));
+const digits='+79162708988';
+const phoneText='+7 916 270-89-88';
+const dial='<a class="btn lime" href="tel:'+digits+'">'+phone+phoneText+'</a>';
+const escapeText=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function call(){
+ popup('<h2 id="modal-title">Позвонить Алексею</h2><p>Ступино · Круглосуточно</p>'+dial+
+ '<h3>При звонке сообщите</h3><ul><li>Откуда забрать машину и куда отвезти.</li><li>Марку и модель автомобиля.</li><li>Крутятся ли колёса.</li></ul>'+
+ '<p class="small">Алексей уточнит способ погрузки и подтвердит цену до выезда.</p><button class="btn light" data-estimate>Рассчитать маршрут</button>')
+}
+equipment.uncertain=['Подбор','Помогите подобрать эвакуатор'];
+function demo(){
+ popup('<h2 id="modal-title">Когда приедет эвакуатор?</h2><p>Для оценки считаем путь от условной стоянки в центре Ступино до точки погрузки. Время меняется, если выбрать другой адрес.</p><p>Расчёт не учитывает пробки и занятость водителей. Позвоните Алексею, чтобы узнать, какая машина свободна и когда она приедет.</p>'+dial)
+}
+const rootPath=document.body.dataset.root;
+const booking=one('.booking');
+const sticky=one('.mobile-call');
+function stickyState(){
+ const b=booking?.getBoundingClientRect();
+ const hero=one('.actions,.page-actions,.big-number,.banner');
+ sticky.hidden=(hero&&hero.getBoundingClientRect().bottom>=0)||one('footer').getBoundingClientRect().top<innerHeight||
+  !!(b&&b.top<innerHeight&&b.bottom>0)||!!one('#review-form')||(one('.banner')===null&&scrollY<90);
+}
+addEventListener('scroll',stickyState,{passive:true});addEventListener('resize',stickyState);stickyState();
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.classList.contains('open')){setMenu(false);burger.focus()}});
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button');
+ if(button!==burger&&menu.classList.contains('open'))setMenu(false);
+ if(!button)return;
+ const d=button.dataset;
+ if ('call' in d)call();
+ else if ('done' in d)dialog.close();
+ else if ('help' in d)quiz('start');
+ else if ('step' in d)quiz(d.step);
+ else if ('detail' in d)model(d.detail);
+ else if ('demo' in d)demo();
+ else if ('select' in d||'estimate' in d){
+  if(dialog.open)dialog.close();
+  if(!booking){location.href=rootPath+'ceny/'+(d.select==='crane'?'?tip=kran':'')+'#prices';return}
+  if(d.select) one('input[name=truck][value="'+d.select+'"]').checked=true;
+  activate('prices');
+ }
+ if('filter' in d){
+   all('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===button)));
+   all('[data-rubric]').forEach(x=>x.hidden=d.filter!=='Все'&&d.filter!==x.dataset.rubric);
+ }
+});
+if(booking){
+ const state=one('#map-st');
+ const script=f=>new Promise((resolve,reject)=>{
+  const el=document.createElement('script');
+  el.src=rootPath+'assets/'+f+'.js?v='+document.body.dataset.version;
+  el.onload=resolve;el.onerror=reject;document.head.append(el);
+ });
+ let ready=false,promise;
+ function load(){
+  if(!promise){
+   promise=Promise.all([script('mapdata'),script('map')]).then(()=>script('order')).then(()=>{
+    state.hidden=true;ready=true;
+    for(const el of all('.entry input'))if(el.value&&!location.search.includes('primer='))el.dispatchEvent(new Event('input'));
+    if(km.value)km.dispatchEvent(new Event('input'));
+    if(one('.entry input:focus'))document.activeElement.click();
+   }).catch(()=>{
+    state.textContent='Не удалось загрузить карту.';
+    one('#route-msg').innerHTML='Повторите загрузку или <a class="inline" href="tel:'+digits+'">позвоните Алексею</a>.';
+    const b=document.createElement('button');b.textContent='Обновить страницу';b.className='helper';b.onclick=()=>location.reload();one('#route-msg').append(b);
+    if(one('#eta-note'))one('#eta-note').textContent='Не удалось загрузить карту. Обновите страницу.';
+   });
+  }
+  return promise;
+ }
+ if('IntersectionObserver' in window){
+  const ob=new IntersectionObserver(entries=>{if(entries[0].isIntersecting){ob.disconnect();load()}},{rootMargin:'240px 0px'});
+  ob.observe(booking)
+ }else load();
+ if(location.hash==='#prices'||location.search.includes('primer='))load();
+ booking.addEventListener('focusin',load,{once:true});
+ document.addEventListener('click',ev=>{
+   if(ready)return;
+   const el=ev.target.closest('.booking button,[data-geo]');
+   if(!el||el.dataset.demo!==undefined||el.closest('#route-msg'))return;
+   ev.preventDefault();ev.stopPropagation();
+   if(el.hasAttribute('data-geo'))one('#eta-note').textContent='Загружаем карту…';
+   load().then(()=>{if(ready)el.click()});
+ },true);
+}
+const small=one('#trip');
+if(small){
+ const value=()=>Number(small.value.trim().replace(',','.'));
+ function recalc(){
+  const n=value(),ok=/^\d{1,4}([.,]\d{1,2})?$/.test(small.value.trim())&&n>0;
+  small.setAttribute('aria-invalid',String(!ok));
+  one('#trip-result').textContent=ok?price(Math.round(prices.base+n*prices.perKm)):'Укажите км';
+ }
+ small.oninput=recalc;
+ for(const b of all('[data-change]'))b.onclick=()=>{
+  small.value=fmt(Math.round(Math.min(9999,Math.max(1,(value()||0)+Number(b.dataset.change)))*100)/100).replace(/[\s\u00a0]/g,'');recalc()
+ };
+}
+const rev=one('#review-form');
+if(rev){
+ const txt=one('#feedback-text'),info=one('#feedback-status');
+ const feedback=()=>{
+  const vals=new FormData(rev);
+  return ['Отзыв о ПОДВЕЗУ',vals.get('truck-review'),vals.get('score')?'Оценка '+vals.get('score')+' из 5':'',txt.value.trim()].filter(Boolean).join('\n')
+ };
+ function validate(){
+   txt.setCustomValidity(txt.value.trim()?'':'Напишите несколько слов о поездке.');
+   return rev.reportValidity()
+ }
+ rev.oninput=()=>{one('[data-unrate]').hidden=!one('input[name="score"]:checked');info.textContent='';txt.setCustomValidity('')};
+ one('[data-unrate]').onclick=()=>{all('.stars input').forEach(x=>x.checked=false);rev.oninput();one('.stars input').focus()};
+ rev.onsubmit=ev=>{
+  ev.preventDefault();if(!validate())return;
+  const sep=/iPad|iPhone|iPod/.test(navigator.userAgent)?'&':'?';
+  info.textContent='Отправьте SMS на телефоне. Если приложение не открылось, скопируйте текст и отправьте его на '+phoneText+'.';
+  location.href='sms:'+digits+sep+'body='+encodeURIComponent(feedback());
+ };
+ one('#copy-review').onclick=async()=>{
+  if(!validate())return;
+  try{await navigator.clipboard.writeText(feedback());info.textContent='Текст скопирован. Его можно отправить Алексею на '+phoneText+'.'}
+  catch{const box=document.createElement('textarea');box.value=feedback();box.readOnly=true;box.setAttribute('aria-label','Отзыв для копирования');info.replaceChildren(box);box.select()}
+ };
+}

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://midl85.github.io/podvezu/sitemap.xml
