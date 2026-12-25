@@ -61,7 +61,7 @@ function bindPosition(load){
      };
      try{
        navigator.geolocation.getCurrentPosition(received,failed,{
-         enableHighAccuracy:high,maximumAge:high?15000:60000,timeout:high?10000:6000
+         enableHighAccuracy:high,maximumAge:high?0:60000,timeout:high?10000:6000
        });
      }catch{failed({code:1})}
    };
