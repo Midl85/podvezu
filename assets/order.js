@@ -1,10 +1,10 @@
 // Расчёт выполняется в браузере. До явного перехода к звонку или SMS адреса не передаются.
 (()=>{
  const roads=window.LocalRoads;
- const staging={name:'Ступино',lat:54.886598,lng:38.077259};
+ const staging=roads.staging;
  const inputs=[one('#pickup'),one('#destination')], lists=all('.matches');
  const pts=[null,null];
- let current=0, manual=false, sample=false, route=null, billed=null, eta=[15,25], wait=0, copyTimer,vehicleInfo="";
+ let current=0, manual=false, sample=false, route=null, billed=null, eta=null, copyTimer,vehicleInfo="";
  const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
  const distanceM=(p,q)=>Math.hypot((p.lat-q.lat)*111200,(p.lng-q.lng)*111200*Math.cos(p.lat*Math.PI/180));
  const coordinates=p=>p.lat.toFixed(5)+', '+p.lng.toFixed(5);
@@ -24,11 +24,19 @@
    return {lat:p.lat,lng:p.lng,name:found?'Рядом · '+nameOf(found):coordinates(p)};
  }
  const searchKey=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').replace(/(^| )(улица|ул|г|проспект|просп|переулок|пер|дом|д|город|шоссе|ш)(?= |$)/g,' ').trim().replace(/\s+/g,' ');
- const locs=roads.places.map(p=>({p,key:searchKey(nameOf(p)),short:searchKey(p.name)}));
- const common=['Ступино','Станция Ступино','Кашира','Михнево','Малино'].map(n=>roads.places.find(p=>p.name===n&&!p.city)||roads.places.find(p=>p.name===n)).filter(Boolean);
+ const locs=[];
+ function indexPlaces(){
+   for(let j=locs.length;j<roads.places.length;j++){
+     const p=roads.places[j];
+     locs.push({p,key:searchKey(nameOf(p)),short:searchKey(p.name)});
+   }
+ }
+ indexPlaces();
+ const common=['Ступино','Станция Ступино','Москва','Рязань','Акри','Кашира','Михнево','Малино'].map(n=>roads.places.find(p=>p.name===n&&!p.city)||roads.places.find(p=>p.name===n)).filter(Boolean);
  function matches(value){
    const literal=coordsFrom(value);if(literal)return [literal];
    const query=searchKey(value);if(!query)return common;
+   if(['акри белопесоцкая','белопесоцкая акри'].includes(query))return [staging];
    const words=query.split(' ');
    return locs.filter(r=>words.every(w=>r.key.includes(w))).map(r=>{
      const rank=(r.short===query||r.key===query?0:r.short.startsWith(query)?5:r.key.includes(query)?10:20)
@@ -44,29 +52,66 @@
    current=i;
    all('[data-point]').forEach((el,n)=>el.setAttribute('aria-pressed',String(n===i)))
  }
+ const centre=common.find(p=>p.name==='Ступино');
+ let pending=null, failedRegion=false, approach, lastPoint;
+ const needsRegion=p=>!roads.expanded&&roads.inside(p)&&!roads.local(p);
+ const regionalPair=()=>pts.some(needsRegion);
  function time(){
-   const str=eta?eta.join('–')+' мин':'Уточним';
+   const loading=needsRegion(pts[0])&&!failedRegion;
+   const str=eta?eta.join('–')+' мин':loading?'Считаем…':'Уточним';
    all('[data-eta]').forEach(el=>el.textContent=str);
-   if(one('.eta span'))one('.eta span').textContent=eta?'до подачи':'по телефону';
-   one('#arrival-time').textContent=eta?'≈ '+eta.map(m=>clock.format(Date.now()+m*60000)).join('–')+' мск':'по телефону';
- }
- let from=null;
- function updateTime(){
-   if(from===pts[0]&&from)return;
-   from=pts[0];
-   one('#eta-note').textContent='';
-   if(!from){eta=inputs[0].value.trim()?null:[15,25]}
-   else{
-     const approach=distanceM(staging,from)<250?{km:0}:roads.route(staging,from);
-     if(!approach)eta=null;
-     else{
-       const min=Math.max(15,Math.round((10+approach.km*1.6)/5)*5);
-       eta=[min,min+10];
-     }
+   const defaultPoint=!pts[0]&&!inputs[0].value.trim();
+   const label=one('#eta-context');
+   if(label)label.textContent=loading?'по дорогам':!eta?'по телефону':defaultPoint?'до центра Ступино':'до точки А';
+   one('#arrival-time').textContent=eta?'≈ '+eta.map(m=>clock.format(Date.now()+m*60000)).join('–')+' мск':'';
+   const where=defaultPoint?'центра Ступино':'точки А';
+   const info=one('#approach');
+   info.textContent=approach?'Из Акри до '+where+' · '+fmt(Math.round(approach.km*10)/10)+' км · без учёта пробок':
+     loading?'Загружаем дороги до места подачи…':'Уточните место и время подачи у Алексея.';
+   const fix=pts[0];
+   if(fix?.gps&&!one('[data-geo][disabled]')&&!one('#geo-status').classList.contains('request-error')){
+     const rough=fix.accuracy>150;
+     const message=loading?'Считаем время по дорогам…':!eta?'Нет маршрута до этой точки. Уточните место на карте.':
+      rough?'Точность около '+fmt(fix.accuracy)+' м. Проверьте точку А на карте.':
+      'Вы на карте · '+fmt(Math.round(approach.km*10)/10)+' км от Акри';
+     if(one('#eta-note'))one('#eta-note').textContent=message;
+     one('#geo-status').textContent=message;
+     one('#geo-status').classList.toggle('warn',rough||(!eta&&!loading));
+     if(one('#geo-manual'))one('#geo-manual').hidden=!!eta&&!rough||loading;
    }
-   time()
  }
- const map=window.createMap(p=>{setManual(false);choose(current,nearest(p),false)});
+ function updateTime(){
+   const to=pts[0]||(!inputs[0].value.trim()?centre:null);
+   if(lastPoint!==to){
+     const result=to?roads.arrival(to):null;
+     approach=result?.trip;eta=result?.range;
+     lastPoint=to;
+   }
+   time();
+ }
+ function expand(retry=false){
+   if(roads.expanded||pending||failedRegion&&!retry||!window.loadRegionalData)return;
+   failedRegion=false;
+   pending=window.loadRegionalData().then(()=>{
+     roads.extend(window.RegionalData);window.RegionalData=null;
+     indexPlaces();map.refresh();
+     const focused=inputs.indexOf(document.activeElement);
+     let refit=pts.some(p=>p&&!roads.local(p));
+     for(const [i,input] of inputs.entries()){
+       if(!input.value.trim()||pts[i])continue;
+       pts[i]=exactMatch(input.value);
+       if(pts[i])refit=true;
+     }
+     lastPoint=undefined;
+     calculate(refit);
+     if(focused>=0&&!lists[focused].hidden)present(focused,true);
+   }).catch(()=>{
+     failedRegion=true;lastPoint=undefined;calculate();
+     const focused=inputs.indexOf(document.activeElement);
+     if(focused>=0&&!lists[focused].hidden)present(focused,true);
+   }).finally(()=>pending=null);
+ }
+ const map=window.createMap(p=>{setManual(false);choose(current,nearest(p),false)},expand);
  all('[data-jump]').forEach((b,i)=>b.onclick=()=>{
    dismiss();setPoint(i);one('.map-area').scrollIntoView({block:'center'});
  });
@@ -82,11 +127,14 @@
    if(!on)km.value='';
  }
  function calculate(fit=false,update=true){
+   if(regionalPair())expand();
    updateTime();
+   all('[data-city]').forEach(b=>b.setAttribute('aria-pressed',String(pts[1]?.name===b.dataset.city)));
    const pair=pts.every(Boolean),same=pair&&distanceM(...pts)<8;
    if(update)route=pair&&!same?roads.route(pts[0],pts[1]):null;
    const valid=route&&Number.isFinite(route.km)&&route.km>0;
-   map.render(pts,!manual&&valid?route:null,fit);
+   const preview=pts[0]&&!pts[1]&&approach&&approach.km>.25?{...approach,dispatch:true}:null;
+   map.render(pts,!manual&&valid?route:preview,fit);
    inputs.forEach((v,i)=>one('[data-clear="'+i+'"]').hidden=!v.value);
    const entered=km.value.trim();
    const manualKm=/^\d{1,5}([.,]\d{1,2})?$/.test(entered)?Number(entered.replace(',','.')):0;
@@ -100,10 +148,16 @@
    one('#fare-line').textContent=billed?'Подача '+price(prices.base):'за перевозку';
    if(same)say('Точки совпадают. Укажите другое место назначения.',true);
    else if(manual)say(!billed&&entered?'Введите расстояние больше нуля, например 12,5.':'Расчёт по введённому расстоянию.',!billed&&!!entered);
-   else if(pair&&!valid)say('Нет пути в локальной карте. Укажите километраж вручную или уточните его у Алексея.',true);
+   else if(regionalPair()&&failedRegion){
+     say('Дороги не загрузились. Укажите километраж вручную или повторите загрузку. ',true);
+     const b=document.createElement('button');b.className='helper';b.textContent='Загрузить ещё раз';
+     b.onclick=()=>{expand(true);calculate()};one('#route-msg').append(b);
+   }
+   else if(regionalPair())say('Загружаем дороги Москвы и Рязани…');
+   else if(pair&&!valid)say('Маршрут не найден. Отметьте ближайшую дорогу или введите километраж вручную.',true);
    else if(sample)say('Пример маршрута. Замените точки своими перед заказом.');
-   else if(valid)say('По дорогам · ориентировочно '+fmt(dist)+' км');
-   else if(pts[0]&&!eta)say('Точка за пределами карты. Время подачи уточнит Алексей.',true);
+   else if(valid)say('По дорогам · около '+fmt(dist)+' км.'+(pts.some(p=>p.kind==='town')?' Для города выбран ориентир. Уточните точку на карте.':route.access>.25?' Проверьте подъезд на карте.':''));
+   else if(pts[0]&&!eta)say('Не удалось построить подъезд. Время подачи уточнит Алексей.',true);
    else if(pts[0])say('Укажите пункт назначения в поле или на карте.');
    else if(pts[1])say('Укажите, где забрать автомобиль.');
    else say('');
@@ -112,7 +166,8 @@
    lists.forEach((list,i)=>{list.hidden=true;inputs[i].setAttribute('aria-expanded','false');inputs[i].removeAttribute('aria-activedescendant')})
  }
  function choose(i,p,fit=true){
-   wait++;
+   if(i===0)cancelLocation();
+   if(p&&needsRegion(p))expand(true);
    resetSample();dismiss();
    pts[i]=p;inputs[i].value=p?nameOf(p):'';
    if(p&&pts.every(Boolean)&&manual&&!km.value)setManual(false);
@@ -122,7 +177,9 @@
    dismiss();const list=lists[i],field=inputs[i],res=matches(pts[i]&&!editing?'':field.value);
    list.replaceChildren();
    if(!res.length){
-     const note=document.createElement('p');note.textContent='Выберите точку на карте или оставьте свой адрес и введите километраж вручную.';list.append(note)
+     const note=document.createElement('p');
+     note.textContent=pending&&!failedRegion&&!roads.expanded?'Ищем в Москве и Рязани…':'Попробуйте название улицы без номера дома, выберите точку на карте или введите километраж вручную.';
+     list.append(note)
    }
    for(const item of res){
      const b=document.createElement('button');b.type='button';b.setAttribute('role','option');b.id=list.id+'-'+list.childElementCount;
@@ -132,15 +189,22 @@
    }
    list.hidden=false;field.setAttribute('aria-expanded','true')
  }
+ function exactMatch(val){
+    const literal=coordsFrom(val);if(literal)return literal;
+    const key=searchKey(val);
+    if(['акри белопесоцкая','белопесоцкая акри'].includes(key))return staging;
+    const exact=matches(val).filter(p=>[p.name,nameOf(p)].some(t=>searchKey(t)===key));
+    return exact.length===1?exact[0]:null;
+ }
  inputs.forEach((el,i)=>{
   el.addEventListener('focus',()=>{setPoint(i);present(i)});
   el.addEventListener('click',()=>{if(lists[i].hidden){setPoint(i);present(i)}});
   el.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==el&&!lists[i].hidden) dismiss()},160));
   el.addEventListener('input',()=>{
-    wait++;resetSample();pts[i]=null;setPoint(i);
-    const val=el.value.trim(),results=matches(val),key=searchKey(val);
-    const exact=results.filter(p=>[p.name,nameOf(p)].some(t=>searchKey(t)===key));
-    if(val)pts[i]=coordsFrom(val)||(exact.length===1?exact[0]:null);
+    resetSample();pts[i]=null;setPoint(i);
+    const val=el.value.trim();
+    if(val)pts[i]=exactMatch(val);
+    if((!pts[i]&&val.length>=3&&!matches(val).length)||/москв|рязан/i.test(val))expand();
     calculate(!!pts[i]);present(i,true);
   });
   el.addEventListener('keydown',e=>{
@@ -162,10 +226,10 @@
  one('[data-fit]').onclick=()=>map.fit();
  all('[data-point]').forEach((b,i)=>b.onclick=()=>{setPoint(i);say('Отметьте на карте '+(i?'место выгрузки.':'место погрузки.'))});
  one('.reverse').onclick=()=>{
-    wait++;resetSample();pts.reverse();[inputs[0].value,inputs[1].value]=[inputs[1].value,inputs[0].value];setPoint(pts[0]?1:0);calculate(true)
+    cancelLocation();resetSample();pts.reverse();[inputs[0].value,inputs[1].value]=[inputs[1].value,inputs[0].value];setPoint(pts[0]?1:0);calculate(true)
  };
  one('#sample').onclick=()=>{
-   wait++;dismiss();setManual(false);sample=!sample;
+   cancelLocation();dismiss();setManual(false);sample=!sample;
    pts[0]=sample?common.find(p=>p.name==='Станция Ступино')||staging:null;
    pts[1]=sample?common.find(p=>p.name==='Кашира')||{name:'Кашира',lat:54.837449,lng:38.150512}:null;
    inputs.forEach((el,i)=>el.value=pts[i]?nameOf(pts[i]):'');
@@ -174,26 +238,23 @@
  };
  one('#manual').onclick=()=>{setManual(!manual);calculate();if(manual)km.focus()};
  km.addEventListener('input',()=>{calculate(false,false)});
- function geo(){
-   const token=++wait;
-   const busy=on=>all('[data-geo]').forEach(b=>{b.disabled=on;b.setAttribute('aria-busy',String(on))});
-   const note=t=>{one('#eta-note').textContent=t;say(t,true)};
-   const fail=e=>{
-     busy(false);if(wait!==token)return;
-     note(e.code===1?'Нет доступа к геопозиции. Укажите адрес или точку на карте.':'Геопозиция недоступна. Выберите место на карте.')
-   };
-   if(!navigator.geolocation){fail({});return}
-   busy(true);note('Определяем местоположение…');
-   navigator.geolocation.getCurrentPosition(({coords})=>{
-     busy(false);if(wait!==token)return;
-     const p={lat:coords.latitude,lng:coords.longitude};
-     choose(0,{...p,name:'Моя геопозиция · '+coordinates(p)});
-     one('#eta-note').textContent=eta?'По вашей геопозиции · ориентировочно':'Точка вне зоны расчёта.';
-   },fail,{enableHighAccuracy:true,maximumAge:0,timeout:10000});
- }
- all('[data-geo]').forEach(b=>b.onclick=geo);
+ acceptLocation=p=>{
+   choose(0,{...p,gps:true,name:'Моя геопозиция'});
+ };
+ all('[data-city]').forEach(b=>b.onclick=()=>{
+   const useExample=sample||(!inputs[0].value.trim()&&!one('[data-geo][disabled]'));
+   if(useExample){
+     pts[0]=common.find(p=>p.name==='Станция Ступино')||centre;
+     inputs[0].value=nameOf(pts[0]);
+   }
+   setManual(false);choose(1,common.find(p=>p.name===b.dataset.city));
+   if(useExample){
+     sample=true;one('#sample').textContent='Сбросить пример';calculate(false,false);
+   }
+ });
  function review(){
   dismiss();
+  if(!manual&&regionalPair()&&pending){say('Дождитесь загрузки дорог.');return}
   const missing=inputs.findIndex(el=>!el.value.trim());
   if(missing!==-1){
    inputs[missing].focus();say(missing?'Укажите, куда отвезти автомобиль.':'Укажите место подачи.',true);return;
@@ -234,7 +295,7 @@
 // Fixed public example destinations. Addresses and user coordinates stay off the URL.
 const opts=new URLSearchParams(location.search);
 if(opts.get('tip')==='kran')one('input[name=truck][value="crane"]').checked=true;
-const town=({kashira:'Кашира',mihnevo:'Михнево',malino:'Малино'})[opts.get('primer')];
+const town=({kashira:'Кашира',mihnevo:'Михнево',malino:'Малино',moskva:'Москва',ryazan:'Рязань'})[opts.get('primer')];
 if(town&&common.some(p=>p.name===town)){
  sample=true;
  pts[0]=common.find(p=>p.name==='Станция Ступино')||staging;
@@ -242,5 +303,5 @@ if(town&&common.some(p=>p.name===town)){
  pts[1]=common.find(p=>p.name===town);inputs[1].value=nameOf(pts[1]);calculate(true);
 }
 
- time();setInterval(time,30000);calculate(true)
+ setInterval(time,30000);calculate(true)
 })();

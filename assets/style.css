@@ -634,6 +634,44 @@ header nav{gap:clamp(20px,2.1vw,38px)}
  .detect span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 @media(max-width:390px){.car-label{font-size:14px}.car-label small{display:block;margin-left:0}}
+/* Общее состояние GPS на главной и в расчёте. */
+.arrival{min-width:306px;max-width:354px}
+.eta{flex-wrap:wrap;row-gap:4px}
+.eta strong{white-space:nowrap;letter-spacing:-.04em}
+.eta #eta-context{font-size:14px;color:#c5d3dc;line-height:1.35}
+[data-geo]:disabled{opacity:.82;cursor:progress}
+#geo-manual{color:var(--accent);font-size:14px;font-weight:600;margin-top:8px;grid-column:1/-1;text-align:left;text-decoration:underline;text-underline-offset:3px}
+#geo-status:not(:empty){font-size:14px;line-height:1.4;margin-top:9px;color:#36570d}
+#geo-status.warn{color:#8f4009}
+.city-picks{display:flex;align-items:center;gap:8px;margin:6px 0 7px;font-size:14px;color:#435963}
+.city-picks button{border:1px solid #d5e0e5;border-radius:22px;padding:7px 15px;line-height:1.2;font-size:14px;font-weight:600;color:#1a303e}
+.city-picks button:hover,.city-picks button[aria-pressed=true]{background:#e5f7c9;border-color:#a6cf67}
+.map-info #approach{flex-basis:100%;color:#c7d7e1;font-size:14px;line-height:1.45;order:6}
+.map-info strong{color:var(--accent);white-space:nowrap}
+.map-info button{min-height:29px}
+@media(min-width:801px) and (max-width:1080px){
+ .arrival{min-width:290px;max-width:316px}
+ .eta strong{font-size:25px}
+}
+@media(max-width:800px){
+ .arrival{min-width:0;max-width:none;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ .eta #eta-context{display:block;flex:0 0 100%;font-size:13px}
+ .eta{min-width:0}
+ .arrival .detect{min-height:36px}
+ .map-info #approach{font-size:13px}
+}
+@media(max-width:490px){
+ .arrival .eta strong{font-size:clamp(17px,5.25vw,22px)}
+ .arrival .eta .ic{display:none}
+ .city-picks{gap:6px;font-size:13px;flex-wrap:wrap}
+ .city-picks button{padding:7px 12px}
+ .stage:has(#geo-manual:not([hidden])) .scene{bottom:116px}
+}
+@media(max-width:365px){
+ .arrival .detect:after{font-size:12px}
+ .arrival .eta strong{font-size:16px}
+ .eta #eta-context{font-size:12px}
+}
 
 /* Shared navigation and editorial design. */
 .skip-site{position:absolute;left:8px;top:-150px;background:var(--accent);z-index:20;padding:12px}
@@ -864,3 +902,37 @@ a.inline,.prose p>a,.note a{color:#33560d;text-decoration:underline;text-underli
 .published+.feedback{padding-top:0}
 .district img{border-radius:16px}
 @media (max-width:500px){.hero .lead{max-width:22em}}
+
+/* The route diagram is generated from the same five sample trips as the fare list. */
+.travel-map{min-width:0}
+.travel-map svg{width:100%;height:auto;border-radius:18px;background:radial-gradient(ellipse at 33% 64%,#203f51,#112534 77%);border:1px solid #ffffff0f;color:#fff}
+.travel-map .to-town{stroke:#90abbe;stroke-width:4}
+.travel-map .to-city{stroke:var(--accent);stroke-width:5}
+.travel-map .stop circle,.travel-map .big-stop circle{stroke:#112534;stroke-width:3;fill:#d9e7f2}
+.travel-map .big-stop circle{fill:var(--accent)}
+.travel-map .stop text,.travel-map .big-stop text,.travel-map .base-stop text{font-weight:620;font-size:23px;fill:#d9e7f2;stroke:#122635;stroke-width:5;paint-order:stroke;stroke-linejoin:round;letter-spacing:-.02em}
+.travel-map .big-stop text,.travel-map .base-stop text{font-weight:725;font-size:29px;fill:#fff}
+.travel-map .base-stop text{fill:var(--accent)}
+.travel-map figcaption{color:#bdced9;font-size:13px;margin-top:10px}
+.travel-map figcaption a{text-decoration:underline;text-underline-offset:.18em}
+.city-fares{margin-top:13px;border-bottom:1px solid #ffffff26}
+.city-fares a{display:grid;align-items:center;grid-template-columns:1fr 1fr 1.3fr auto;gap:12px;padding:17px 0;border-top:1px solid #ffffff26;letter-spacing:-.02em;line-height:1.28}
+.city-fares a b,.city-fares strong{font-size:clamp(17px,1.35vw,22px);font-weight:635;white-space:nowrap}
+.city-fares span{font-size:clamp(15px,1.1vw,18px);color:#c6d3de;white-space:nowrap}
+.city-fares strong{justify-self:end}
+.city-fares .arrow{color:var(--accent)}
+.city-fares a:hover strong{color:var(--accent)}
+.fare-examples-link{padding-top:32px}
+.fare-examples-link+.examples{padding-top:44px}
+@media(max-width:1010px){
+ .city-fares a{gap:7px;grid-template-columns:1fr 1fr auto auto}
+ .city-fares span{font-size:14px}
+ .city-fares .arrow{width:18px}
+}
+@media(max-width:420px){
+ .city-fares a{padding:14px 0;grid-template-columns:1fr auto auto;gap:4px 10px}
+ .city-fares span{grid-row:2}
+ .city-fares strong,.city-fares .arrow{grid-row:span 2}
+ .city-fares a b,.city-fares strong{font-size:18px}
+ .travel-map figcaption{font-size:12px}
+}

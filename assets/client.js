@@ -1,3 +1,85 @@
+// The permission prompt must start inside the original tap, even on a cold map load.
+let acceptLocation;
+let cancelLocation=()=>{};
+function bindPosition(load){
+ const controls=all('[data-geo]');
+ const status=one('#geo-status'), note=one('#eta-note'), edit=one('#geo-manual');
+ let seq=0,active=false,timer;
+ const busy=on=>{
+   active=on;
+   for(const b of controls){
+     b.disabled=on;
+     b.setAttribute('aria-busy',String(on));
+     const label=b.querySelector('span');
+     if(!label.dataset.normal)label.dataset.normal=label.textContent;
+     label.textContent=on?'Определяем…':label.dataset.normal;
+   }
+ };
+ const show=(message,problem=false)=>{
+   if(note)note.textContent=message;
+   if(edit)edit.hidden=!problem;
+   status.textContent=message;
+   status.classList.toggle('warn',problem);
+   status.classList.toggle('request-error',problem);
+ };
+ cancelLocation=()=>{
+   ++seq;clearTimeout(timer);
+   if(active)busy(false);
+   show('');
+ };
+ function request(){
+   if(active)return;
+   const token=++seq;
+   const error=(message)=>{
+     if(seq!==token)return;
+     ++seq;clearTimeout(timer);busy(false);show(message,true);
+   };
+   if(window.isSecureContext===false || !navigator.geolocation){
+     error('Геолокация недоступна. Откройте сайт в браузере по HTTPS или укажите адрес.');return;
+   }
+   busy(true);show('Разрешите браузеру определить ваше местоположение.');
+   let mapReady;
+   const received=async ({coords})=>{
+     if(seq!==token)return;
+     const {latitude:lat,longitude:lng,accuracy}=coords;
+     if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){
+       error('Координаты не определены. Укажите адрес или выберите точку на карте.');return;
+     }
+     show('Место найдено. Считаем время по дорогам…');
+     await mapReady;
+     if(seq!==token)return;
+     if(!acceptLocation){error('Карта не загрузилась. Обновите страницу или позвоните Алексею.');return}
+     clearTimeout(timer);busy(false);
+     acceptLocation({lat,lng,accuracy:Math.round(accuracy||0)});
+   };
+   const lookup=high=>{
+     const failed=err=>{
+       if(seq!==token)return;
+       if(err.code===1){error('Доступ закрыт. Разрешите геолокацию в настройках сайта или укажите адрес.');return}
+       if(high){show('Пробуем определить место с меньшей точностью…');lookup(false);return}
+       error(err.code===3?'Время ожидания истекло. Повторите запрос или укажите адрес.':'Не удалось определить место. Проверьте геолокацию устройства или укажите адрес.');
+     };
+     try{
+       navigator.geolocation.getCurrentPosition(received,failed,{
+         enableHighAccuracy:high,maximumAge:high?15000:60000,timeout:high?10000:6000
+       });
+     }catch{failed({code:1})}
+   };
+   timer=setTimeout(()=>error('Нет ответа от устройства. Повторите запрос или укажите адрес.'),30000);
+   lookup(true);
+   mapReady=load();
+ }
+ for(const button of controls)button.addEventListener('click',request);
+ if(edit)edit.onclick=()=>{
+   activate('prices');
+   one('#pickup').focus({preventScroll:true});
+ };
+ // Never let a delayed fix overwrite an address the driver just selected.
+ one('#pickup').addEventListener('input',ev=>{
+   if(ev.isTrusted)cancelLocation();
+ });
+}
+
 'use strict';
 const one = selector => document.querySelector(selector);
 const menu = one('#navigation');
@@ -81,10 +163,10 @@ function call(){
  '<h3>При звонке сообщите</h3><ul><li>Откуда забрать машину и куда отвезти.</li><li>Марку и модель автомобиля.</li><li>Крутятся ли колёса.</li></ul>'+
  '<p class="small">Алексей уточнит способ погрузки и подтвердит цену до выезда.</p><button class="btn light" data-estimate>Рассчитать маршрут</button>')
 }
-equipment.uncertain=['Подбор','Помогите подобрать эвакуатор'];
 function demo(){
- popup('<h2 id="modal-title">Когда приедет эвакуатор?</h2><p>Для оценки считаем путь от условной стоянки в центре Ступино до точки погрузки. Время меняется, если выбрать другой адрес.</p><p>Расчёт не учитывает пробки и занятость водителей. Позвоните Алексею, чтобы узнать, какая машина свободна и когда она приедет.</p>'+dial)
+ popup('<h2 id="modal-title">Когда приедет эвакуатор?</h2><p>Выезжаем с пересечения Белопесоцкой улицы и улицы Акри в Ступино. Пока место погрузки не выбрано, показываем время до центра Ступино.</p><p>Нажмите кнопку геолокации или укажите точку А. К времени в пути по дорогам добавляем 5 минут на подготовку и запас на дорогу. Не учитываем пробки, перекрытия и занятость водителей. Фактический маршрут подтвердит Алексей.</p><p class="small">Подъезд уже входит в 5 000 ₽. За километры платите только от А до Б. Координаты остаются на устройстве до отправки заявки.</p>'+dial);
 }
+equipment.uncertain=['Подбор','Помогите подобрать эвакуатор'];
 const rootPath=document.body.dataset.root;
 const booking=one('.booking');
 const sticky=one('.mobile-call');
@@ -126,6 +208,8 @@ if(booking){
   el.onload=resolve;el.onerror=reject;document.head.append(el);
  });
  let ready=false,promise;
+ window.loadRegionalData=()=>script('regional-data');
+ bindPosition(load);
  function load(){
   if(!promise){
    promise=Promise.all([script('mapdata'),script('map')]).then(()=>script('order')).then(()=>{
@@ -150,10 +234,9 @@ if(booking){
  booking.addEventListener('focusin',load,{once:true});
  document.addEventListener('click',ev=>{
    if(ready)return;
-   const el=ev.target.closest('.booking button,[data-geo]');
-   if(!el||el.dataset.demo!==undefined||el.closest('#route-msg'))return;
+   const el=ev.target.closest('.booking button');
+   if(!el||el.matches('[data-geo],[data-demo]')||el.closest('#route-msg'))return;
    ev.preventDefault();ev.stopPropagation();
-   if(el.hasAttribute('data-geo'))one('#eta-note').textContent='Загружаем карту…';
    load().then(()=>{if(ready)el.click()});
  },true);
 }
