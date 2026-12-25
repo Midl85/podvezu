@@ -72,8 +72,8 @@ function model(id, fromQuiz=false){
     (fromQuiz?'<button class="reset" data-help>Начать заново</button>':''));
 }
 const all=selector=>Array.from(document.querySelectorAll(selector));
-const digits='+79162708988';
-const phoneText='+7 916 270-89-88';
+const digits='+79165691213';
+const phoneText='+7 916 569-12-13';
 const dial='<a class="btn lime" href="tel:'+digits+'">'+phone+phoneText+'</a>';
 const escapeText=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function call(){
