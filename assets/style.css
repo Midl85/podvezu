@@ -566,7 +566,7 @@ header nav{gap:clamp(20px,2.1vw,38px)}
  .arrival{margin-top:43vw}
  .arrival .detect{font-size:0;gap:5px}
  .detect .ic{width:18px;height:18px}
- .detect:after{content:"По геопозиции";font-size:14px}
+ .detect:after{content:"Обновить";font-size:14px}
  .detect:disabled:after{content:"Ищем…"}
  .benefits span{font-size:clamp(13px,3.7vw,15px);padding:0 12px}
  .booking{padding:35px 0}
@@ -655,7 +655,7 @@ header nav{gap:clamp(20px,2.1vw,38px)}
 }
 @media(max-width:800px){
  .arrival{min-width:0;max-width:none;grid-template-columns:minmax(0,1fr) auto;align-items:center}
- .eta #eta-context{display:block;flex:0 0 100%;font-size:13px}
+ .eta #eta-context{display:block;white-space:nowrap;font-size:13px}
  .eta{min-width:0}
  .arrival .detect{min-height:36px}
  .map-info #approach{font-size:13px}
@@ -671,6 +671,27 @@ header nav{gap:clamp(20px,2.1vw,38px)}
  .arrival .detect:after{font-size:12px}
  .arrival .eta strong{font-size:16px}
  .eta #eta-context{font-size:12px}
+}
+/* Time is computed automatically. Do not show the previous ETA during lookup. */
+.availability i{flex:none}
+.availability .eta-help{display:grid;place-items:center;flex:none;width:24px;height:24px;min-height:0;border-radius:50%;font:italic 700 16px Georgia,serif;padding:0}
+.map-info .availability{flex-basis:100%;margin-bottom:3px}
+.map-info .availability button{margin-left:auto;white-space:nowrap}
+.locating .arrival .eta,.locating .arrival .detect,.locating .map-info>:not(.availability),.locating .entry-time,.locating .entry-actions button{display:none}
+.locating .arrival #eta-note{margin-top:10px}
+@media(max-width:800px){
+ .locating .arrival #eta-note{margin-top:0}
+}
+@media(max-width:380px){
+ .map-info .availability{font-size:13px;gap:6px;flex-wrap:wrap}
+ .map-info .availability button{font-size:12px}
+}
+@media(min-width:801px){
+ .arrival #eta-note:not(:empty){margin:-2px 0 13px}
+}
+@media(max-width:800px){
+ .arrival .detect{grid-row:2;grid-column:2}
+ .arrival #eta-note:not(:empty){grid-row:3}
 }
 
 /* Shared navigation and editorial design. */
@@ -902,6 +923,30 @@ a.inline,.prose p>a,.note a{color:#33560d;text-decoration:underline;text-underli
 .published+.feedback{padding-top:0}
 .district img{border-radius:16px}
 @media (max-width:500px){.hero .lead{max-width:22em}}
+/* Direct entries from search and the price calculator */
+#entry-eta{background:#132735;color:white;border-block:1px solid #ffffff24}
+#entry-eta .wrap,.entry-time,.entry-actions,.entry-actions button{display:flex;align-items:center}
+#entry-eta .wrap{padding-block:12px;gap:8px 26px;flex-wrap:wrap;font-size:15px;line-height:1.35}
+#entry-eta .availability{white-space:nowrap}
+.entry-time{gap:7px;white-space:nowrap}
+.entry-time:has(strong:empty){display:none}
+.entry-time strong{font-size:20px;letter-spacing:-.03em}
+.entry-time svg,.entry-actions{color:var(--accent)}
+#entry-eta #eta-note:not(:empty){max-width:none;flex:1 1 175px;margin:0;color:#d7e2eb}
+.entry-actions{gap:18px;margin-left:auto;font-size:14px;font-weight:595}
+.entry-actions button{gap:6px}
+.entry-actions>*{padding-block:6px}
+.entry-actions a:hover,.entry-actions button:hover{color:white}
+@media(max-width:800px){
+ #entry-eta .wrap{gap:6px 16px}
+ #entry-eta .availability{width:100%}
+ .entry-actions{margin-left:0}
+}
+@media(max-width:540px){
+ #entry-eta .wrap{font-size:14px}
+ #entry-eta #eta-note:not(:empty){flex-basis:150px;font-size:13px}
+ .entry-actions{width:100%;justify-content:space-between}
+}
 
 /* The route diagram is generated from the same five sample trips as the fare list. */
 .travel-map{min-width:0}

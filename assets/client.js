@@ -1,12 +1,13 @@
-// The permission prompt must start inside the original tap, even on a cold map load.
 let acceptLocation;
 let cancelLocation=()=>{};
-function bindPosition(load){
+const distanceFromTruck=trip=>fmt(Math.round(trip.km*10)/10)+' км от эвакуатора';
+function bindPosition(load,auto=true){
  const controls=all('[data-geo]');
- const status=one('#geo-status'), note=one('#eta-note'), edit=one('#geo-manual');
+ const note=one('#eta-note'), status=one('#geo-status')||note, edit=one('#geo-manual');
  let seq=0,active=false,timer;
  const busy=on=>{
    active=on;
+   document.body.classList.toggle('locating',on);
    for(const b of controls){
      b.disabled=on;
      b.setAttribute('aria-busy',String(on));
@@ -16,7 +17,7 @@ function bindPosition(load){
    }
  };
  const show=(message,problem=false)=>{
-   if(note)note.textContent=message;
+   if(note&&note!==status)note.textContent=message;
    if(edit)edit.hidden=!problem;
    status.textContent=message;
    status.classList.toggle('warn',problem);
@@ -38,7 +39,6 @@ function bindPosition(load){
      error('Геолокация недоступна. Откройте сайт в браузере по HTTPS или укажите адрес.');return;
    }
    busy(true);show('Разрешите браузеру определить ваше местоположение.');
-   let mapReady;
    const received=async ({coords})=>{
      if(seq!==token)return;
      const {latitude:lat,longitude:lng,accuracy}=coords;
@@ -46,7 +46,8 @@ function bindPosition(load){
        error('Координаты не определены. Укажите адрес или выберите точку на карте.');return;
      }
      show('Место найдено. Считаем время по дорогам…');
-     await mapReady;
+     try{await load({lat,lng})}
+     catch{error('Не удалось загрузить карту. Повторите запрос или позвоните Алексею.');return}
      if(seq!==token)return;
      if(!acceptLocation){error('Карта не загрузилась. Обновите страницу или позвоните Алексею.');return}
      clearTimeout(timer);busy(false);
@@ -67,7 +68,6 @@ function bindPosition(load){
    };
    timer=setTimeout(()=>error('Нет ответа от устройства. Повторите запрос или укажите адрес.'),30000);
    lookup(true);
-   mapReady=load();
  }
  for(const button of controls)button.addEventListener('click',request);
  if(edit)edit.onclick=()=>{
@@ -75,9 +75,14 @@ function bindPosition(load){
    one('#pickup').focus({preventScroll:true});
  };
  // Never let a delayed fix overwrite an address the driver just selected.
- one('#pickup').addEventListener('input',ev=>{
+ one('#pickup')?.addEventListener('input',ev=>{
    if(ev.isTrusted)cancelLocation();
  });
+ // Request once at entry. The buttons are only needed for a retry or a new fix.
+ if(auto&&!one('#pickup')?.value){
+   if(document.prerendering)document.addEventListener('prerenderingchange',request,{once:true});
+   else request();
+ }
 }
 
 'use strict';
@@ -164,7 +169,7 @@ function call(){
  '<p class="small">Алексей уточнит способ погрузки и подтвердит цену до выезда.</p><button class="btn light" data-estimate>Рассчитать маршрут</button>')
 }
 function demo(){
- popup('<h2 id="modal-title">Когда приедет эвакуатор?</h2><p>Выезжаем с пересечения Белопесоцкой улицы и улицы Акри в Ступино. Пока место погрузки не выбрано, показываем время до центра Ступино.</p><p>Нажмите кнопку геолокации или укажите точку А. К времени в пути по дорогам добавляем 5 минут на подготовку и запас на дорогу. Не учитываем пробки, перекрытия и занятость водителей. Фактический маршрут подтвердит Алексей.</p><p class="small">Подъезд уже входит в 5 000 ₽. За километры платите только от А до Б. Координаты остаются на устройстве до отправки заявки.</p>'+dial);
+ popup('<h2 id="modal-title">Когда приедет эвакуатор?</h2><p>Когда вы разрешите геолокацию, сайт покажет время в пути от эвакуатора до вас. Если автомобиль в другом месте, укажите адрес погрузки в калькуляторе.</p><p>Считаем маршрут по дорогам от постоянной точки выезда в Ступино. Добавляем 5 минут на подготовку и запас на дорогу. Пробки и занятость водителей не отслеживаем. Свободную машину и время подачи подтвердит Алексей.</p><p class="small">Подъезд уже входит в 5 000 ₽. За километры платите только от А до Б. Координаты остаются на устройстве до отправки заявки.</p>'+dial);
 }
 equipment.uncertain=['Подбор','Помогите подобрать эвакуатор'];
 const rootPath=document.body.dataset.root;
@@ -200,16 +205,30 @@ document.addEventListener('click',e=>{
    all('[data-rubric]').forEach(x=>x.hidden=d.filter!=='Все'&&d.filter!==x.dataset.rubric);
  }
 });
-if(booking){
- const state=one('#map-st');
- const script=f=>new Promise((resolve,reject)=>{
+const script=f=>new Promise((resolve,reject)=>{
   const el=document.createElement('script');
   el.src=rootPath+'assets/'+f+'.js?v='+document.body.dataset.version;
   el.onload=resolve;el.onerror=reject;document.head.append(el);
  });
+const entry=one('#entry-eta');
+const params=new URLSearchParams(location.search);
+const preset=['kashira','mihnevo','malino','moskva','ryazan'].includes(params.get('primer'));
+const auto=!preset&&params.get('manual')!=='1';
+// Only remember that the tab has opened the site. Never persist a location.
+let firstPage=!document.referrer.startsWith(location.origin+rootPath);
+if(booking||entry){
+ try{
+   const key='podvezu:opened';
+   firstPage=!sessionStorage.getItem(key);
+   sessionStorage.setItem(key,'1');
+ }catch{}
+}
+if(entry)entry.hidden=booking?!auto:!firstPage;
+if(booking){
+ const state=one('#map-st');
  let ready=false,promise;
  window.loadRegionalData=()=>script('regional-data');
- bindPosition(load);
+ bindPosition(load,auto);
  function load(){
   if(!promise){
    promise=Promise.all([script('mapdata'),script('map')]).then(()=>script('order')).then(()=>{
@@ -239,6 +258,24 @@ if(booking){
    ev.preventDefault();ev.stopPropagation();
    load().then(()=>{if(ready)el.click()});
  },true);
+}else if(entry&&!entry.hidden){
+ // A direct link to a service or article only needs the routing data, not the map UI.
+ acceptLocation=point=>{
+   const result=window.LocalRoads.arrival(point);
+   const rough=point.accuracy>150;
+   one('[data-eta]').textContent=result?result.range.join('–')+' мин':'Уточним';
+   one('#eta-context').textContent=result?'до вас':'по телефону';
+   one('#eta-note').textContent=!result?'Маршрут не найден. Уточните адрес у Алексея.':
+     rough?'Точность около '+fmt(point.accuracy)+' м. Проверьте адрес.':distanceFromTruck(result.trip);
+ };
+ bindPosition(async point=>{
+   if(!window.LocalRoads)await script('mapdata');
+   const roads=window.LocalRoads;
+   if(!roads.expanded&&roads.inside(point)&&!roads.local(point)){
+     await script('regional-data');
+     roads.extend(window.RegionalData);window.RegionalData=null;
+   }
+ });
 }
 const small=one('#trip');
 if(small){

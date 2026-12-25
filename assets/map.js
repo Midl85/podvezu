@@ -161,6 +161,7 @@
       }
       for(const p of labels){
         const {kind,name,point}=p;
+        if(dispatch&&name==='Акри')continue;
         if(zoom<({town:0,village:18,station:35,poi:145,address:670}[kind]||0))continue;
         let [x,y]=toScreen(point);
         if(x<0||x>w||y<0||y>h)continue;
@@ -218,7 +219,7 @@
         const [x,y]=toScreen(track[0]);
         ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle='#166994';ctx.fill();pen('white',2.5);
         if(x>30&&x<w-38&&y>95&&y<h-28&&dist([x,y],toScreen(track[track.length-1]))>60)
-          text('Акри',x,y+19,13,720,'#125577');
+          text('Эвакуатор',clamp(x,42,w-42),y+19,13,720,'#125577');
         return;
       }
       if(approx)ctx.setLineDash([7,6]);

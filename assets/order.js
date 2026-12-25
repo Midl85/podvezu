@@ -32,7 +32,7 @@
    }
  }
  indexPlaces();
- const common=['Ступино','Станция Ступино','Москва','Рязань','Акри','Кашира','Михнево','Малино'].map(n=>roads.places.find(p=>p.name===n&&!p.city)||roads.places.find(p=>p.name===n)).filter(Boolean);
+ const common=['Ступино','Станция Ступино','Москва','Рязань','Кашира','Михнево','Малино'].map(n=>roads.places.find(p=>p.name===n&&!p.city)||roads.places.find(p=>p.name===n)).filter(Boolean);
  function matches(value){
    const literal=coordsFrom(value);if(literal)return [literal];
    const query=searchKey(value);if(!query)return common;
@@ -62,20 +62,20 @@
    all('[data-eta]').forEach(el=>el.textContent=str);
    const defaultPoint=!pts[0]&&!inputs[0].value.trim();
    const label=one('#eta-context');
-   if(label)label.textContent=loading?'по дорогам':!eta?'по телефону':defaultPoint?'до центра Ступино':'до точки А';
+   if(label)label.textContent=loading?'по дорогам':!eta?'по телефону':defaultPoint?'до центра Ступино':pts[0]?.gps?'до вас':'до точки А';
    one('#arrival-time').textContent=eta?'≈ '+eta.map(m=>clock.format(Date.now()+m*60000)).join('–')+' мск':'';
-   const where=defaultPoint?'центра Ступино':'точки А';
+   const where=defaultPoint?'центра Ступино':pts[0]?.gps?'вас':'точки А';
    const info=one('#approach');
-   info.textContent=approach?'Из Акри до '+where+' · '+fmt(Math.round(approach.km*10)/10)+' км · без учёта пробок':
+   info.textContent=approach?distanceFromTruck(approach)+' до '+where+' · без учёта пробок':
      loading?'Загружаем дороги до места подачи…':'Уточните место и время подачи у Алексея.';
    const fix=pts[0];
    if(fix?.gps&&!one('[data-geo][disabled]')&&!one('#geo-status').classList.contains('request-error')){
      const rough=fix.accuracy>150;
      const message=loading?'Считаем время по дорогам…':!eta?'Нет маршрута до этой точки. Уточните место на карте.':
       rough?'Точность около '+fmt(fix.accuracy)+' м. Проверьте точку А на карте.':
-      'Вы на карте · '+fmt(Math.round(approach.km*10)/10)+' км от Акри';
+      distanceFromTruck(approach);
      if(one('#eta-note'))one('#eta-note').textContent=message;
-     one('#geo-status').textContent=message;
+     one('#geo-status').textContent=eta&&!loading?'Подача через '+str+' · '+message:message;
      one('#geo-status').classList.toggle('warn',rough||(!eta&&!loading));
      if(one('#geo-manual'))one('#geo-manual').hidden=!!eta&&!rough||loading;
    }
@@ -239,7 +239,9 @@
  one('#manual').onclick=()=>{setManual(!manual);calculate();if(manual)km.focus()};
  km.addEventListener('input',()=>{calculate(false,false)});
  acceptLocation=p=>{
+   const editingDestination=document.activeElement===inputs[1]&&!lists[1].hidden;
    choose(0,{...p,gps:true,name:'Моя геопозиция'});
+   if(editingDestination)present(1,true);
  };
  all('[data-city]').forEach(b=>b.onclick=()=>{
    const useExample=sample||(!inputs[0].value.trim()&&!one('[data-geo][disabled]'));
